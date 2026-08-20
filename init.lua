@@ -67,7 +67,7 @@ vim.o.inccommand = 'split'
 vim.o.cursorline = true
 
 -- Minimal number of screen lines to keep above and below the cursor.
-vim.o.scrolloff = 10
+-- vim.o.scrolloff = 10
 
 -- if performing an operation that would fail due to unsaved changes in the buffer (like `:q`),
 -- instead raise a dialog asking if you wish to save the current file(s)
@@ -114,6 +114,23 @@ vim.keymap.set('n', '<Leader>wL', '<C-w>L', { desc = 'Move window to the right' 
 vim.keymap.set('n', '<Leader>wJ', '<C-w>J', { desc = 'Move window to the lower' })
 vim.keymap.set('n', '<Leader>wK', '<C-w>K', { desc = 'Move window to the upper' })
 
+-- Close all buffers not open in any visible window
+vim.keymap.set("n", "<leader>bc", function()
+  local visible_buffers = {}
+  -- Loop through all open windows across all tabpages
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    visible_buffers[vim.api.nvim_win_get_buf(win)] = true
+  end
+
+  -- Delete buffers that are loaded but not currently visible
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(bufnr) and not visible_buffers[bufnr] then
+      vim.cmd("bdelete " .. bufnr)
+    end
+  end
+  print("Closed hidden buffers!")
+end, { desc = "Close all hidden buffers" })
+
 -- Misc binds from ye olde vimstone
 vim.keymap.set('n', '<Leader>w/', '<cmd>vsplit<CR>', { silent = true, noremap = true })
 vim.keymap.set('n', '<Leader>w-', '<cmd>split<CR>', { silent = true, noremap = true })
@@ -127,6 +144,15 @@ vim.keymap.set('n', '<Leader>gb', '<cmd>Gitsigns blame<CR>', { silent = true, no
 
 -- [[ Basic Autocommands ]]
 --  See `:help lua-guide-autocommands`
+
+-- Limit terminal buffer scrollback to reduce redraw cost on large buffers
+vim.api.nvim_create_autocmd('TermOpen', {
+  desc = 'Limit terminal scrollback to reduce rendering lag',
+  group = vim.api.nvim_create_augroup('terminal-scrollback', { clear = true }),
+  callback = function()
+    vim.bo.scrollback = 2000
+  end,
+})
 
 -- Highlight when yanking (copying) text
 --  Try it with `yap` in normal mode
@@ -167,8 +193,6 @@ rtp:prepend(lazypath)
 -- NOTE: Here is where you install your plugins.
 require('lazy').setup({
   -- NOTE: Plugins can be added with a link (or for a github repo: 'owner/repo' link).
-  'scrooloose/nerdtree',
-  'PhilRunninger/nerdtree-visual-selection',
   'kien/ctrlp.vim',
   'ervandew/supertab',
   'feuerbach/vim-hs-module-name',
@@ -225,58 +249,58 @@ require('lazy').setup({
   -- Then, because we use the `opts` key (recommended), the configuration runs
   -- after the plugin has been loaded as `require(MODULE).setup(opts)`.
 
-  { -- Useful plugin to show you pending keybinds.
-    'folke/which-key.nvim',
-    event = 'VimEnter', -- Sets the loading event to 'VimEnter'
-    opts = {
-      -- delay between pressing a key and opening which-key (milliseconds)
-      -- this setting is independent of vim.o.timeoutlen
-      delay = 0,
-      icons = {
-        -- set icon mappings to true if you have a Nerd Font
-        mappings = vim.g.have_nerd_font,
-        -- If you are using a Nerd Font: set icons.keys to an empty table which will use the
-        -- default which-key.nvim defined Nerd Font icons, otherwise define a string table
-        keys = vim.g.have_nerd_font and {} or {
-          Up = '<Up> ',
-          Down = '<Down> ',
-          Left = '<Left> ',
-          Right = '<Right> ',
-          C = '<C-…> ',
-          M = '<M-…> ',
-          D = '<D-…> ',
-          S = '<S-…> ',
-          CR = '<CR> ',
-          Esc = '<Esc> ',
-          ScrollWheelDown = '<ScrollWheelDown> ',
-          ScrollWheelUp = '<ScrollWheelUp> ',
-          NL = '<NL> ',
-          BS = '<BS> ',
-          Space = '<Space> ',
-          Tab = '<Tab> ',
-          F1 = '<F1>',
-          F2 = '<F2>',
-          F3 = '<F3>',
-          F4 = '<F4>',
-          F5 = '<F5>',
-          F6 = '<F6>',
-          F7 = '<F7>',
-          F8 = '<F8>',
-          F9 = '<F9>',
-          F10 = '<F10>',
-          F11 = '<F11>',
-          F12 = '<F12>',
-        },
-      },
-
-      -- Document existing key chains
-      spec = {
-        { '<leader>s', group = '[S]earch' },
-        { '<leader>t', group = '[T]oggle' },
-        { '<leader>h', group = 'Git [H]unk', mode = { 'n', 'v' } },
-      },
-    },
-  },
+  -- { -- Useful plugin to show you pending keybinds.
+  --   'folke/which-key.nvim',
+  --   event = 'VimEnter', -- Sets the loading event to 'VimEnter'
+  --   opts = {
+  --     -- delay between pressing a key and opening which-key (milliseconds)
+  --     -- this setting is independent of vim.o.timeoutlen
+  --     delay = 0,
+  --     icons = {
+  --       -- set icon mappings to true if you have a Nerd Font
+  --       mappings = vim.g.have_nerd_font,
+  --       -- If you are using a Nerd Font: set icons.keys to an empty table which will use the
+  --       -- default which-key.nvim defined Nerd Font icons, otherwise define a string table
+  --       keys = vim.g.have_nerd_font and {} or {
+  --         Up = '<Up> ',
+  --         Down = '<Down> ',
+  --         Left = '<Left> ',
+  --         Right = '<Right> ',
+  --         C = '<C-…> ',
+  --         M = '<M-…> ',
+  --         D = '<D-…> ',
+  --         S = '<S-…> ',
+  --         CR = '<CR> ',
+  --         Esc = '<Esc> ',
+  --         ScrollWheelDown = '<ScrollWheelDown> ',
+  --         ScrollWheelUp = '<ScrollWheelUp> ',
+  --         NL = '<NL> ',
+  --         BS = '<BS> ',
+  --         Space = '<Space> ',
+  --         Tab = '<Tab> ',
+  --         F1 = '<F1>',
+  --         F2 = '<F2>',
+  --         F3 = '<F3>',
+  --         F4 = '<F4>',
+  --         F5 = '<F5>',
+  --         F6 = '<F6>',
+  --         F7 = '<F7>',
+  --         F8 = '<F8>',
+  --         F9 = '<F9>',
+  --         F10 = '<F10>',
+  --         F11 = '<F11>',
+  --         F12 = '<F12>',
+  --       },
+  --     },
+  --
+  --     -- Document existing key chains
+  --     spec = {
+  --       { '<leader>s', group = '[S]earch' },
+  --       { '<leader>t', group = '[T]oggle' },
+  --       { '<leader>h', group = 'Git [H]unk', mode = { 'n', 'v' } },
+  --     },
+  --   },
+  -- },
 
   -- NOTE: Plugins can specify dependencies.
   --
@@ -590,7 +614,7 @@ local function create_diagnostic_from_qf_item(item)
   }
 end
 
--- Function to convert quickfix entries to diagnostics
+-- Function to convert quickfix entries to diagnostics and apply to all buffers
 local function quickfix_to_diagnostics()
   -- Clear all quickfix diagnostics from all buffers
   vim.diagnostic.reset(qf_ns)
