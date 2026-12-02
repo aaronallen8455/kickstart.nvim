@@ -114,22 +114,23 @@ vim.keymap.set('n', '<Leader>wL', '<C-w>L', { desc = 'Move window to the right' 
 vim.keymap.set('n', '<Leader>wJ', '<C-w>J', { desc = 'Move window to the lower' })
 vim.keymap.set('n', '<Leader>wK', '<C-w>K', { desc = 'Move window to the upper' })
 
--- Close all buffers not open in any visible window
-vim.keymap.set("n", "<leader>bc", function()
-  local visible_buffers = {}
-  -- Loop through all open windows across all tabpages
+-- Close all listed, unmodified buffers not shown in any window
+vim.keymap.set('n', '<leader>bc', function()
+  local visible = {}
   for _, win in ipairs(vim.api.nvim_list_wins()) do
-    visible_buffers[vim.api.nvim_win_get_buf(win)] = true
+    visible[vim.api.nvim_win_get_buf(win)] = true
   end
 
-  -- Delete buffers that are loaded but not currently visible
-  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_loaded(bufnr) and not visible_buffers[bufnr] then
-      vim.cmd("bdelete " .. bufnr)
+  local closed = 0
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.bo[buf].buflisted and not visible[buf] and not vim.bo[buf].modified then
+      if pcall(vim.api.nvim_buf_delete, buf, {}) then
+        closed = closed + 1
+      end
     end
   end
-  print("Closed hidden buffers!")
-end, { desc = "Close all hidden buffers" })
+  vim.notify(('Closed %d hidden buffer(s)'):format(closed))
+end, { desc = 'Close all hidden buffers' })
 
 -- Misc binds from ye olde vimstone
 vim.keymap.set('n', '<Leader>w/', '<cmd>vsplit<CR>', { silent = true, noremap = true })
@@ -151,6 +152,9 @@ vim.api.nvim_create_autocmd('TermOpen', {
   group = vim.api.nvim_create_augroup('terminal-scrollback', { clear = true }),
   callback = function()
     vim.bo.scrollback = 2000
+    -- Override Neovim's default TermOpen autocmd, which disables line numbers
+    vim.wo.number = true
+    vim.wo.relativenumber = true
   end,
 })
 
@@ -197,7 +201,6 @@ require('lazy').setup({
   'ervandew/supertab',
   'feuerbach/vim-hs-module-name',
   'junegunn/vim-easy-align',
-  'numToStr/comment.nvim',
 
   -- NOTE: Plugins can also be added by using a table,
   -- with the first argument being the link and the following
@@ -501,11 +504,13 @@ require('lazy').setup({
   },
   { -- Highlight, edit, and navigate code
     'nvim-treesitter/nvim-treesitter',
+    -- `main` is an incompatible rewrite requiring Neovim 0.12+; stay on `master` until upgrading
+    branch = 'master',
     build = ':TSUpdate',
     main = 'nvim-treesitter.configs', -- Sets main module to use for opts
     -- [[ Configure Treesitter ]] See `:help nvim-treesitter`
     opts = {
-      ensure_installed = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc' },
+      ensure_installed = { 'bash', 'c', 'diff', 'haskell', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc' },
       -- Autoinstall languages that are not installed
       auto_install = true,
       highlight = {
@@ -571,7 +576,10 @@ require('lazy').setup({
 
 -- [[ Quickfix to diagnostics ]]
 -- Configure errorformat to capture warning/error type
-vim.o.errorformat = '%f:%l:%c: %tarning: %m,%f:%l:%c: %trror: %m,' .. vim.o.errorformat
+local qf_efm = '%f:%l:%c: %tarning: %m,%f:%l:%c: %trror: %m'
+if not vim.o.errorformat:find(qf_efm, 1, true) then
+  vim.o.errorformat = qf_efm .. ',' .. vim.o.errorformat
+end
 
 -- Create namespace for quickfix diagnostics
 local qf_ns = vim.api.nvim_create_namespace('quickfix_diagnostics')
@@ -652,16 +660,17 @@ local function apply_quickfix_diagnostics_for_buffer(bufnr)
 end
 
 -- Auto-convert quickfix entries to diagnostics when loading from file
+local qf_group = vim.api.nvim_create_augroup('quickfix-diagnostics', { clear = true })
+
 vim.api.nvim_create_autocmd('QuickFixCmdPost', {
-  pattern = '[cg]file,[cg]getfile',
-  callback = function()
-    quickfix_to_diagnostics()
-  end,
+  group = qf_group,
+  pattern = { 'cfile', 'cgetfile', 'caddfile' },
+  callback = quickfix_to_diagnostics,
 })
 
 -- Reapply diagnostics when a buffer is read (handles newly opened buffers)
 vim.api.nvim_create_autocmd('BufReadPost', {
-  pattern = '*',
+  group = qf_group,
   callback = function(args)
     local qf_list = vim.fn.getqflist()
     if #qf_list == 0 then
