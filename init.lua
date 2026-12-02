@@ -504,26 +504,55 @@ require('lazy').setup({
   },
   { -- Highlight, edit, and navigate code
     'nvim-treesitter/nvim-treesitter',
-    -- `main` is an incompatible rewrite requiring Neovim 0.12+; stay on `master` until upgrading
-    branch = 'master',
+    -- `main` requires Neovim 0.12+ and tree-sitter-cli 0.26.1+
+    branch = 'main',
+    lazy = false, -- does not support lazy-loading
     build = ':TSUpdate',
-    main = 'nvim-treesitter.configs', -- Sets main module to use for opts
     -- [[ Configure Treesitter ]] See `:help nvim-treesitter`
-    opts = {
-      ensure_installed = { 'bash', 'c', 'diff', 'haskell', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc' },
-      -- Autoinstall languages that are not installed
-      auto_install = true,
-      highlight = {
-        enable = true,
-      },
-      indent = { enable = true },
-    },
-    -- There are additional nvim-treesitter modules that you can use to interact
-    -- with nvim-treesitter. You should go explore a few and see what interests you:
-    --
-    --    - Incremental selection: Included, see `:help nvim-treesitter-incremental-selection-mod`
+    config = function()
+      local ts = require 'nvim-treesitter'
+      -- The install dir must exist before it is put on 'runtimepath', otherwise newly
+      -- installed parsers aren't found until restart
+      local install_dir = vim.fn.stdpath 'data' .. '/site'
+      vim.fn.mkdir(install_dir .. '/parser', 'p')
+      ts.setup { install_dir = install_dir }
+      ts.install { 'bash', 'c', 'diff', 'haskell', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc' }
+
+      local function enable(buf, lang)
+        if not vim.api.nvim_buf_is_valid(buf) or not pcall(vim.treesitter.start, buf, lang) then
+          return
+        end
+        if vim.treesitter.query.get(lang, 'indents') then
+          vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+        end
+      end
+
+      vim.api.nvim_create_autocmd('FileType', {
+        desc = 'Enable treesitter highlighting and indentation',
+        group = vim.api.nvim_create_augroup('treesitter-enable', { clear = true }),
+        callback = function(args)
+          local lang = vim.treesitter.language.get_lang(args.match)
+          if not lang then
+            return
+          end
+          if vim.treesitter.language.add(lang) then
+            enable(args.buf, lang)
+          elseif vim.tbl_contains(ts.get_available(), lang) then
+            -- Replacement for `auto_install`: install the missing parser, then enable it
+            ts.install(lang):await(function(err)
+              if not err then
+                vim.schedule(function()
+                  enable(args.buf, lang)
+                end)
+              end
+            end)
+          end
+        end,
+      })
+    end,
+    -- Incremental selection and the other `master` modules no longer exist. See also:
     --    - Show your current context: https://github.com/nvim-treesitter/nvim-treesitter-context
-    --    - Treesitter + textobjects: https://github.com/nvim-treesitter/nvim-treesitter-textobjects
+    --    - Treesitter + textobjects: https://github.com/nvim-treesitter/nvim-treesitter-textobjects (`main` branch)
   },
 
   -- The following comments only work if you have downloaded the kickstart repo, not just copy pasted the
