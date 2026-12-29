@@ -23,6 +23,15 @@ vim.o.mouse = 'a'
 vim.o.showmode = false
 
 vim.o.wrap = false
+
+-- Use fish as the shell (for :terminal, :!, etc.) if it's installed
+for _, fish in ipairs { vim.fn.exepath 'fish', '/opt/homebrew/bin/fish', '/usr/local/bin/fish' } do
+  if fish ~= '' and vim.fn.executable(fish) == 1 then
+    vim.o.shell = fish
+    break
+  end
+end
+
 -- Enable break indent
 vim.o.breakindent = true
 
